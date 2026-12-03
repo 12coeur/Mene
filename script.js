@@ -490,6 +490,15 @@
   // Expose l’API publique
   window.PhotoWorkflow = { addPhoto, showDefaultPhotoGallery };
 
+  // Bouton de la page : ouvre la galerie d’exemples intégrée.
+  const examplesBtn = document.getElementById("examples-btn");
+  if (examplesBtn) {
+    examplesBtn.addEventListener("click", () => {
+      toggleSidebar(false);
+      showDefaultPhotoGallery();
+    });
+  }
+
   // Au démarrage → on affiche le placeholder
   // (l’utilisateur choisit ensuite une photo dans la galerie)
   showPlaceholder();
