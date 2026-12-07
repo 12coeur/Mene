@@ -296,12 +296,14 @@
         try {
           console.log("[Galerie] Sélection →", src);
 
-          // On reconvertit en File (comme avant) pour que OpenCV fonctionne
-          const file = await urlToFile(src, src.split("/").pop());
+// Chargement direct de l'image, sans fetch()
+overlay.remove();
 
-          overlay.remove();
-          if (workflowStatus) workflowStatus.textContent = "Photo chargée. Attente analyse.";
-          await addPhoto(file);
+if (workflowStatus) {
+  workflowStatus.textContent = "Photo chargée. Attente analyse.";
+}
+
+await addPhoto(src);
 
         } catch (err) {
           console.error("[Galerie] Erreur de chargement :", err);
@@ -340,25 +342,13 @@
     document.body.append(overlay);
   }
 
-  // --- Chargement fichier (sélecteur natif réactivé pour OpenCV) ---
-  // On laisse le sélecteur système + on garde aussi la galerie d’exemple.
-  if (filesInput) {
-    filesInput.accept = "image/*";
-    filesInput.removeAttribute("capture");
-    // On s’assure qu’il est utilisable
-    filesInput.style.display = "";
-    filesInput.tabIndex = 0;
-
-    filesInput.addEventListener("change", (event) => {
-      const files = Array.from(event.target.files || [])
-        .filter(f => f.type.startsWith("image/"));
-      if (!files.length) return;
-      toggleSidebar(false);
-      addPhoto(files[files.length - 1]);
-      filesInput.value = "";
-    });
-  }
-
+// --- Chargement limité aux photos d’exemple du site ---
+// Le sélecteur de fichiers du téléphone/ordinateur n’est pas utilisé.
+if (filesInput) {
+  filesInput.value = "";
+  filesInput.disabled = true;
+  filesInput.hidden = true;
+}
   let currentCard = null;
   let currentObjectURL = null;
 
@@ -384,7 +374,7 @@
 
     try {
       workflowStatus.textContent = "Chargement de la photo par défaut…";
-      const file = await urlToFile(first, first.split("/").pop());
+ 
       await addPhoto(file);
     } catch (err) {
       console.warn("Photo par défaut introuvable :", err);
@@ -492,16 +482,17 @@
 
   // Bouton de la page : ouvre la galerie d’exemples intégrée.
   const examplesBtn = document.getElementById("examples-btn");
-  if (examplesBtn) {
-    examplesBtn.addEventListener("click", () => {
-      toggleSidebar(false);
-      showDefaultPhotoGallery();
-    });
-  }
-
-  // Au démarrage → on affiche le placeholder
-  // (l’utilisateur choisit ensuite une photo dans la galerie)
-  showPlaceholder();
+  
+if (examplesBtn) {
+  examplesBtn.addEventListener("click", () => {
+    toggleSidebar(false);
+    showDefaultPhotoGallery();
+  });
+}
+  
+// État initial : affiche le placeholder.
+showPlaceholder();
+// Ne pas appeler showDefaultPhotoGallery() ici.
 
   // =========================================================================
   // CARD
