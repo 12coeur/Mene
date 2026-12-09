@@ -1,6 +1,7 @@
 
+
 /* ============================================================
-   FILAPLOMB — cv-core.js
+   cv-core V2.js
    Socle partagé : chargement d'OpenCV + détection de cercle
    (Canny + distanceTransform + analyse radiale) + helpers.
 
@@ -199,5 +200,40 @@
     }
   }
 
-  window.FilaplombCV = { ready, bouleProche, toFrame, toScreen, clamp, dist };
+
+  /**
+   * cochonnetProche : détection géométrique du cochonnet.
+   * Aucune hypothèse de couleur : rouge, bleu, jaune ou autre.
+   * La forme circulaire est recherchée autour du centre de la mire,
+   * avec Canny + distanceTransform + analyse radiale (même moteur que les boules).
+   * Les coordonnées retournées restent dans le repère de la photo originale.
+   */
+  function cochonnetProche(photo, center, options = {}) {
+    const {
+      expectedR,
+      minRatio = 0.55,
+      maxRatio = 1.6,
+      maxOffsetFactor = 1.0,
+      minCoverage = 0.40,
+      offsetWeight = 0.08,
+      radiusWeight = 0.08
+    } = options;
+
+    if (!cvIsReady() || !photo || !photo.naturalWidth || !(expectedR > 0)) {
+      return null;
+    }
+
+    // Détection exclusivement par la géométrie du cercle, jamais par sa teinte.
+    return bouleProche(photo, center, {
+      expectedR,
+      minRatio,
+      maxRatio,
+      maxOffsetFactor,
+      minCoverage,
+      offsetWeight,
+      radiusWeight
+    });
+  }
+
+  window.FilaplombCV = { ready, bouleProche, cochonnetProche, toFrame, toScreen, clamp, dist };
 })();
