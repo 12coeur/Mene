@@ -24,7 +24,7 @@
     <div class="sidebar-section">
       <input type="file" id="files" accept="image/*" style="display: none;">
       <a class="help-link" href="aide.html">Comment utiliser cette application</a>
-	   <a>  </a>
+	 
       <button id="apn-btn" class="action-button" type="button">📷 Prendre une photo</button>
       <p id="opencv-status" class="opencv-status">Chargement du moteur de reconnaissance…</p>
       <p id="workflow-status" class="workflow-status">Attente photo.</p>  
@@ -39,17 +39,13 @@
 
     <div class="sidebar-section" id="tuning">
       <h3 class="sidebar-subtitle">Réglages de l’analyse</h3>
-      <p class="tuning-intro">En cas d’échec de la recherche de cercle, essayez ces curseurs.</p>
-
       <label class="slider-row" for="cfg-jackTol">
         <span>Tolérance du diamètre — cochonnet <output id="out-jackTol"></output></span>
         <input type="range" id="cfg-jackTol" min="10" max="70" step="5" value="40">
-        <small>Augmentez si le cercle blanc n’a pas la taille exacte du cochonnet.</small>
       </label>
       <label class="slider-row" for="cfg-ballTol">
         <span>Tolérance du diamètre — boules <output id="out-ballTol"></output></span>
         <input type="range" id="cfg-ballTol" min="5" max="40" step="5" value="20">
-        <small>Augmentez si les boules sont plus grosses ou plus petites que prévu.</small>
       </label>
       <label class="slider-row" for="cfg-ballRatio">
         <span>Rapport diamètre boule / cochonnet <output id="out-ballRatio"></output></span>
@@ -59,12 +55,10 @@
       <label class="slider-row" for="cfg-offset">
         <span>Distance de recherche du centre <output id="out-offset"></output></span>
         <input type="range" id="cfg-offset" min="10" max="120" step="5" value="60">
-        <small>Augmentez si le cercle orange est loin de la boule.</small>
       </label>
       <label class="slider-row" for="cfg-coverage">
         <span>Netteté du contour exigée <output id="out-coverage"></output></span>
         <input type="range" id="cfg-coverage" min="20" max="80" step="5" value="50">
-        <small>Baissez pour une photo floue ou à contre-jour.</small>
       </label>
       <button id="cfg-reset" class="action-button secondary" type="button">Valeurs par défaut</button>
     </div>
