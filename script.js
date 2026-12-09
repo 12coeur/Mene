@@ -1,4 +1,4 @@
-/* Evol8 — compact + zoom/pan multi-touch + diagnostic
+/* Evol 9 — compact + zoom/pan multi-touch + diagnostic
    Version corrigée : accès limité uniquement aux photos de PHOTOS_DEFAUT
    (plus d’accès à la galerie personnelle du téléphone)
 */
@@ -296,14 +296,8 @@
         try {
           console.log("[Galerie] Sélection →", src);
 
-// Chargement direct de l'image, sans fetch()
 overlay.remove();
 
-if (workflowStatus) {
-  workflowStatus.textContent = "Photo chargée. Attente analyse.";
-}
-
-await addPhoto(src);
 
         } catch (err) {
           console.error("[Galerie] Erreur de chargement :", err);
@@ -326,7 +320,28 @@ await addPhoto(src);
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        selectPhoto();
+        selectPhoto(try {
+
+    console.log("[Galerie] Sélection →", src);
+
+    const file = await urlToFile(
+        src,
+        src.split("/").pop() || "photo.jpg"
+    );
+
+    overlay.remove();
+
+    if (workflowStatus) {
+        workflowStatus.textContent =
+            "Photo chargée. Attente analyse.";
+    }
+
+    await addPhoto(file);
+
+}
+catch(err) {
+    ...
+});
       });
 
       grid.append(btn);
@@ -364,24 +379,21 @@ if (filesInput) {
     gallery.replaceChildren();
   }
 
-  async function loadDefaultPhotos() {
-    // On n’affiche qu’une seule photo à la fois
-    const first = PHOTOS_DEFAUT[0];
-    if (!first) {
-      showPlaceholder();
-      return;
-    }
-
-    try {
-      workflowStatus.textContent = "Chargement de la photo par défaut…";
- 
-      await addPhoto(file);
-    } catch (err) {
-      console.warn("Photo par défaut introuvable :", err);
-      showPlaceholder();
-    }
+async function loadDefaultPhotos() {
+  const first = PHOTOS_DEFAUT[0];
+  if (!first) {
+    showPlaceholder();
+    return;
   }
 
+  try {
+    workflowStatus.textContent = "Chargement de la photo par défaut…";
+    await addPhoto(first);
+  } catch (err) {
+    console.warn("Photo par défaut introuvable :", err);
+    showPlaceholder();
+  }
+}
   function showPlaceholder() {
     const box = document.createElement("section");
     box.className = "card placeholder";
@@ -470,6 +482,7 @@ if (filesInput) {
     // Si c’est une string (chemin), on la laisse telle quelle
 
     const card = createPhotoCard(finalSource);
+
     const footer = document.querySelector(".app-footer");
     if (footer) card.append(footer);
 
@@ -566,10 +579,10 @@ showPlaceholder();
     const mireZoom = document.createElement("input");
     mireZoom.type = "range";
     mireZoom.className = "mire-zoom";
-    mireZoom.min = "10";
-    mireZoom.max = "400";
+    mireZoom.min = "20";
+    mireZoom.max = "200";
     mireZoom.step = "1";
-    mireZoom.value = "100";
+    mireZoom.value = "70";
     mireZoom.setAttribute("aria-label", "Taille de la mire");
 
     const mireInstruction = document.createElement("p");
@@ -594,14 +607,14 @@ showPlaceholder();
     card.append(stage, mireInstruction, status);
     card.append(mireZoom);
 
-    // --- État local ---
-    let candidate = null;
-    let ballCandidates = [];
-    let validatedBalls = [];
-    let currentBallIndex = -1;
-    let judged = false;
-    let analyzing = false;
-
+  // --- État local ---
+let candidate = null;
+let mireSearchRadius = null;
+let ballCandidates = [];
+let validatedBalls = [];
+let currentBallIndex = -1;
+let judged = false;
+let analyzing = false;
     // =======================================================================
     // ZOOM / PAN — état
     // =======================================================================
@@ -844,54 +857,76 @@ showPlaceholder();
           // Petite pause pour laisser le layout se stabiliser (surtout sur mobile)
           await new Promise(r => requestAnimationFrame(r));
 
-          const candidateMire = mireImageCenter();
-          if (!candidateMire || !candidateMire.r || candidateMire.r < 1) {
-            throw new Error("mire-dimensions");
-          }
+const candidateMire = mireImageCenter();
+console.log("candidateMire =", candidateMire);
+
+if (!candidateMire || !candidateMire.r || candidateMire.r < 1) {
+  throw new Error("mire-dimensions");
+}
+
+// candidateMire.r est le rayon du petit cercle.
+// On le convertit en rayon du grand cercle de la mire.
+mireSearchRadius = candidateMire.r / 0.38;
 
           status.textContent = "Recherche du cochonnet…";
 
           let found = null;
           try {
-            // On isole l’appel OpenCV : s’il échoue (tainted canvas, etc.)
-            // on conserve simplement la position de la mire.
-            found = FilaplombCV.bouleProche(
+            if (typeof FilaplombCV.cochonnetProche !== "function") {
+              throw new Error("jack-detector-unavailable");
+            }
+			console.log("candidateMire", {
+  x: candidateMire.x,
+  y: candidateMire.y,
+  r: candidateMire.r
+});
+
+console.log("jackOptions", jackOptions(candidateMire.r));
+            found = FilaplombCV.cochonnetProche(
               photo,
               { x: candidateMire.x, y: candidateMire.y },
               jackOptions(candidateMire.r)
             );
+			console.log(
+  "Recherche cochonnet",
+  "x=", candidateMire.x,
+  "y=", candidateMire.y,
+  "r=", candidateMire.r
+);
           } catch (cvErr) {
-            console.warn("[FilaplombCV] bouleProche a échoué, on garde la mire :", cvErr);
+            console.warn("[FilaplombCV] détection du cochonnet échouée :", cvErr);
             found = null;
           }
 
-          if (found) {
-            candidate = { x: found.x, y: found.y, r: found.r };
-            status.textContent =
-              `Cochonnet recentré (décalage ${Math.round(found.offset)} px).`;
-          } else {
-            candidate = candidateMire;
-            status.textContent =
-              "Position de la mire conservée (détection automatique indisponible).";
-          }
+          // Ne jamais transformer la position de la mire en faux cochonnet.
+          if (!found) throw new Error("jack-not-found");
+
+          candidate = { x: found.x, y: found.y, r: found.r };
+          status.textContent =
+            `Cochonnet détecté (décalage ${Math.round(found.offset)} px, ` +
+            `qualité ${Math.round(found.quality * 100)} %).`;
 
           mireController.setLocked(true);
           mireController.setValidated(true);
           validatedBalls = [];
           judged = false;
           judgeBtn.hidden = true;
-          workflowStatus.textContent = "Cochonnet validé. Analyse en cours…";
+          workflowStatus.textContent = "Cochonnet confirmé. Analyse des boules…";
           await searchBalls();
           mainBtn.textContent = "🔄 Recommencer";
         } catch (e) {
           console.error("[Validation cochonnet]", e);
           if (e.message === "mire-dimensions") {
             status.textContent = "Mire non prête. Attendez un instant puis réessayez.";
+          } else if (e.message === "jack-not-found") {
+            status.textContent = "Cochonnet non détecté par sa forme. Repositionnez la mire sur le cochonnet puis réessayez."
           } else {
-            status.textContent = "Impossible de lire la mire. Réessayez.";
+            status.textContent = "Détection du cochonnet impossible. Vérifiez le chargement d’OpenCV.";
           }
           candidate = null;
+          mireController.setLocked(false);
           mireController.setValidated(false);
+          workflowStatus.textContent = "Cochonnet non confirmé : aucune analyse des boules lancée.";
         } finally {
           analyzing = false;
           mainBtn.disabled = false;
@@ -930,7 +965,8 @@ showPlaceholder();
         return;
       }
       try {
-        ballCandidates = detectNearbyBalls(photo, candidate);
+ballCandidates = detectNearbyBalls(photo, candidate, Math.hypot(photo.naturalWidth, photo.naturalHeight) * 0.45);
+
         validatedBalls = [];
         currentBallIndex = -1;
         if (ballCandidates.length) {
@@ -1232,7 +1268,7 @@ showPlaceholder();
           ctx.beginPath();
           ctx.moveTo(startX, startY);
           ctx.lineTo(endX, endY);
-          ctx.lineWidth = 1.5;
+          ctx.lineWidth = 6;
           ctx.strokeStyle = "#facc15";
           ctx.setLineDash([4, 4]);
           ctx.stroke();
@@ -1314,38 +1350,54 @@ showPlaceholder();
     canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  function detectNearbyBalls(photo, jack) {
-    const expectedR = jack.r * cfg.ballRatio;
-    const found = [];
-    const step = Math.max(expectedR * 1.2, 20);
-    const maxDist = Math.hypot(photo.naturalWidth, photo.naturalHeight);
-    for (let y = 0; y < photo.naturalHeight; y += step) {
-      for (let x = 0; x < photo.naturalWidth; x += step) {
-        if (Math.hypot(x - jack.x, y - jack.y) > maxDist) continue;
-        let hit = null;
-        try {
-          hit = FilaplombCV.bouleProche(photo,
-            { x, y }, ballOptions(expectedR));
-        } catch (_) {
-          // OpenCV indisponible pour cette position → on ignore
-          continue;
-        }
-        if (!hit) continue;
-        const d = Math.hypot(hit.x - jack.x, hit.y - jack.y);
-        if (d < jack.r * 1.5) continue;
-        const dup = found.some(
-          o => Math.hypot(o.x - hit.x, o.y - hit.y) <
-            Math.min(o.r, hit.r) * 0.8
-        );
-        if (!dup) {
-          found.push({ x: hit.x, y: hit.y, r: hit.r, distance: d });
-        }
+function detectNearbyBalls(photo, jack, searchRadius) {
+  const expectedR = jack.r * cfg.ballRatio;
+  const opt = ballOptions(expectedR);
+  const found = [];
+  const step = Math.max(expectedR * 0.45, 8);
+  const radius = Number.isFinite(searchRadius) && searchRadius > 0
+    ? searchRadius
+    : Math.hypot(photo.naturalWidth, photo.naturalHeight) * 0.45;
+  const minX = Math.max(0, jack.x - radius);
+  const maxX = Math.min(photo.naturalWidth, jack.x + radius);
+  const minY = Math.max(0, jack.y - radius);
+  const maxY = Math.min(photo.naturalHeight, jack.y + radius);
+  let hits = 0, noHit = 0, rejected = [];
+
+  for (let y = minY; y <= maxY; y += step) {
+    for (let x = minX; x <= maxX; x += step) {
+      let hit = null;
+      try {
+        hit = FilaplombCV.bouleProche(photo, { x, y }, opt);
+      } catch (err) {
+        console.warn("[détection boule] exception :", err);
+        continue;
       }
+      if (!hit) { noHit++; continue; }
+      hits++;
+      const distance = Math.hypot(hit.x - jack.x, hit.y - jack.y);
+      if (distance > radius) continue;
+      const ratio = hit.r / expectedR;
+      if (distance < jack.r + hit.r) { rejected.push("chevauche cochonnet"); continue; }
+      if (ratio < opt.minRatio || ratio > opt.maxRatio) {
+        rejected.push(`r=${hit.r.toFixed(1)} vs attendu ${expectedR.toFixed(1)}`);
+        continue;
+      }
+      const duplicate = found.some(b =>
+        Math.hypot(b.x - hit.x, b.y - hit.y) < Math.min(b.r, hit.r));
+      if (!duplicate) found.push({ x: hit.x, y: hit.y, r: hit.r, distance });
     }
-    found.sort((a, b) => a.distance - b.distance);
-    return found.slice(0, 8);
   }
 
+  console.log(`[diag boules] expectedR=${expectedR.toFixed(1)}px, ` +
+    `points testés, hits bruts=${hits}, sans hit=${noHit}`);
+  if (rejected.length) {
+    console.log(`[diag boules] ${rejected.length} rejets, exemples :`,
+      rejected.slice(0, 10));
+  }
+  found.sort((a, b) => a.distance - b.distance);
+  return found.slice(0, 8);
+}
   function createVectorMire(canvas, stage, status,
     { onDragStart, onDrop, slider, instruction } = {}) {
     const CENTER_X = 0.4953;
@@ -1415,7 +1467,8 @@ showPlaceholder();
     if (slider) {
       slider.addEventListener("input", () => {
         if (isValidated) return;
-        setZoom(Number(slider.value) / 100);
+ const t = Number(slider.value) / 100;
+setZoom(0.4 + Math.pow(t, 1.6) * 3.6);
       });
     }
 
