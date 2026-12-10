@@ -1,4 +1,4 @@
-/* EVOL7 — compact + zoom/pan, overlays hors transform */
+/* EVOL10 avec spinner sabliers— compact + zoom/pan, overlays hors transform */
 
 * { box-sizing: border-box; }
 html, body { min-height: 100%; margin: 0; }
@@ -61,6 +61,8 @@ body.aide-page { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans
   text-align: center; font-size: 0.72rem;
   background: rgba(0,0,0,0.62); border-radius: 6px; color: #e6c36a;
 }
+.action-button:disabled { cursor: wait; opacity: 0.45; }
+body.analyzing, body.analyzing * { cursor: wait !important; }
 
 /* Volet */
 .sidebar-overlay {
@@ -141,7 +143,15 @@ body.aide-page { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans
   box-shadow: 0 1px 4px rgba(0,0,0,0.5);
 }
 .action-button.secondary { background: #555b63; }
-.action-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.action-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.action-button:disabled:has(.sablier) {
+  cursor: wait;
+}
+
 .action-button.success { background: #2e9e4f; }
 .action-button.success:hover:not(:disabled) { background: #248040; }
 .action-button.dragging {
@@ -270,6 +280,57 @@ body.aide-page { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans
   border-radius: 14px; font-size: 0.85rem; margin: 0; z-index: 2;
 }
 .apn-counter:empty { display: none; }
+
+.spinner-hg {
+  display: inline-block;
+  width: 14px;
+  height: 18px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  border: 2px solid currentColor;
+  border-radius: 2px 2px 5px 5px;
+  position: relative;
+  animation: hg-spin 1.1s linear infinite;
+  box-sizing: border-box;
+}
+.spinner-hg::before {
+  content: "";
+  position: absolute;
+  top: 2px; left: 50%;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+}
+.spinner-hg::after {
+  content: "";
+  position: absolute;
+  bottom: 2px; left: 50%;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 5px solid currentColor;
+}
+.sablier {
+  display: inline-block;
+  margin-right: 0.35em;
+  animation: sablier-tour 1.1s linear infinite;
+  font-size: 1.15em;
+  vertical-align: -0.1em;
+}
+.sablier-lg {
+  font-size: 4.6em;   /* ≈ 4 × la taille normale */
+  vertical-align: -0.35em;
+}
+
+@keyframes sablier-tour {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes hg-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
 
 /* Réglages */
 .sidebar-subtitle { margin: 0; font-size: 1rem; color: #e6c36a; }
