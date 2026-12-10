@@ -1,7 +1,6 @@
 
-
 /* ============================================================
-   cv-core V2.js
+   cv-core V3.js
    Socle partagé : chargement d'OpenCV + détection de cercle
    (Canny + distanceTransform + analyse radiale) + helpers.
 
@@ -81,6 +80,9 @@
     } = options;
     if (!cvIsReady() || !photo.naturalWidth || !(expectedR > 0)) return null;
 
+    // Mode « serré » : offset faible → downscale + grilles allégées (cochonnet)
+    const tight = maxOffsetFactor <= 0.12;
+
     const half = expectedR * (maxRatio + maxOffsetFactor) + 4;
     const x0 = Math.max(0, Math.floor(center.x - half));
     const y0 = Math.max(0, Math.floor(center.y - half));
@@ -90,7 +92,8 @@
     const roiH = y1 - y0;
     if (roiW < 12 || roiH < 12) return null;
 
-    const scale = Math.min(1, 28 / expectedR);
+    // Serré : viser ~14 px de rayon de travail (plus rapide)
+    const scale = Math.min(1, (tight ? 14 : 28) / expectedR);
     const work = document.createElement("canvas");
     work.width  = Math.max(1, Math.round(roiW * scale));
     work.height = Math.max(1, Math.round(roiH * scale));
@@ -143,9 +146,11 @@
       const maxOff = rW * maxOffsetFactor;
       const cxW = (center.x - x0) * scale;
       const cyW = (center.y - y0) * scale;
-      const stepC = Math.max(1, rW / 20);
-      const TOL = 2.5;
-      const N = 64;
+      // Serré : pas de grille (juste le centre), moins d'angles, pas de rayon 1 par 1
+      const stepC = tight ? Math.max(maxOff, 1) : Math.max(1, rW / 20);
+      const stepR = tight ? Math.max(1, Math.round((maxR - minR) / 4) || 1) : 1;
+      const TOL = tight ? 2.0 : 2.5;
+      const N = tight ? 24 : 64;
       const cosT = new Float32Array(N);
       const sinT = new Float32Array(N);
       for (let k = 0; k < N; k++) {
@@ -158,7 +163,7 @@
         for (let cx = cxW - maxOff; cx <= cxW + maxOff; cx += stepC) {
           const offset = Math.hypot(cx - cxW, cy - cyW);
           if (offset > maxOff) continue;
-          for (let r = minR; r <= maxR; r++) {
+          for (let r = minR; r <= maxR; r += stepR) {
             let sum = 0, inside = 0;
             for (let k = 0; k < N; k++) {
               const xi = (cx + r * cosT[k] + 0.5) | 0;
@@ -207,28 +212,48 @@
    * La forme circulaire est recherchée autour du centre de la mire,
    * avec Canny + distanceTransform + analyse radiale (même moteur que les boules).
    * Les coordonnées retournées restent dans le repère de la photo originale.
+   *
+   * Optimisation : essai ultra-serré au centre d'abord, puis petite extension.
+   * Le cochonnet est censé être très proche du centre de la mire.
    */
   function cochonnetProche(photo, center, options = {}) {
     const {
       expectedR,
-      minRatio = 0.55,
+      minRatio = 0.55, // JLH à modifier ?
       maxRatio = 1.6,
-      maxOffsetFactor = 1.0,
-      minCoverage = 0.40,
+      maxOffsetFactor = 0.35, // 0.15 0,12Un peu serré si mire pas pile au centre
+      minCoverage = 0.18,  // 0.4 ~0,28–0,30Exige un bord très net
       offsetWeight = 0.08,
-      radiusWeight = 0.08
+      radiusWeight = 0.08,
+      onPass = null          // callback(passNumber) — 1 ou 2
     } = options;
 
     if (!cvIsReady() || !photo || !photo.naturalWidth || !(expectedR > 0)) {
       return null;
     }
 
-    // Détection exclusivement par la géométrie du cercle, jamais par sa teinte.
+    // 1. Essai rapide quasi-exactement au centre de la mire
+    //    → plage de rayons serrée, offset minimal (rapide)
+    if (typeof onPass === "function") onPass(1);
+    let found = bouleProche(photo, center, {
+      expectedR,
+      minRatio: 0.88,
+      maxRatio: 1.12,
+      maxOffsetFactor: 0.03,
+      minCoverage,
+      offsetWeight,
+      radiusWeight
+    });
+
+    if (found) return found;
+
+    // 2. Si rien trouvé : extension avec les tolérances de l'appelant
+    if (typeof onPass === "function") onPass(2);
     return bouleProche(photo, center, {
       expectedR,
       minRatio,
       maxRatio,
-      maxOffsetFactor,
+      maxOffsetFactor: Math.min(maxOffsetFactor, 0.18),
       minCoverage,
       offsetWeight,
       radiusWeight
