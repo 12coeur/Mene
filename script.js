@@ -1,6 +1,7 @@
-/* Evol 10 — compact + zoom/pan multi-touch + diagnostic
+/* Evol 10 — compact + diagnostic
    Version corrigée : accès limité uniquement aux photos de PHOTOS_DEFAUT
    (plus d’accès à la galerie personnelle du téléphone)
+   Raccourcis clavier S (zoom) et G (glisser) retirés.
 */
 
 (function () {
@@ -486,7 +487,7 @@
     const refineBtn = document.createElement("button");
     refineBtn.type = "button";
     refineBtn.className = "action-button";
-    refineBtn.textContent = "🎯 Ajuster";
+    refineBtn.textContent = "🎯à la main";
     refineBtn.style.backgroundColor = "#ffae35";
     refineBtn.style.color = "#000";
     refineBtn.style.fontWeight = "600";
@@ -511,7 +512,7 @@
       mireHint = document.createElement("p");
       mireHint.className = "mire-hint";
       mireHint.textContent =
-        "Molette : taille de la mire. Souris : S = zoom, G = glisser.";
+        "Molette : taille de la mire.";
     }
 
     const stage = document.createElement("div");
@@ -525,6 +526,7 @@
     const candidateLayer = document.createElement("canvas");
     candidateLayer.className = "candidate-layer";
     candidateLayer.setAttribute("aria-hidden", "true");
+    candidateLayer.style.pointerEvents = "none";
 
     const mireCanvas = document.createElement("canvas");
     mireCanvas.className = "mire-canvas";
@@ -548,16 +550,25 @@
     status.className = "status";
     status.textContent = "En attente de l’analyse.";
 
-    const keyIndicator = document.createElement("p");
-    keyIndicator.className = "key-indicator";
-    keyIndicator.textContent = "";
-    keyIndicator.hidden = true;
-    card.append(keyIndicator);
-
     stage.append(photo, candidateLayer, mireCanvas);
-    card.append(actions);
+
+    const stageHost = document.createElement("div");
+    stageHost.style.cssText = "position:relative;";
+    actions.style.cssText = `
+      position:absolute; top:6px; right:6px; z-index:20;
+      display:flex; flex-direction:column; align-items:flex-end;
+      gap:4px; width:auto; margin:0; background:none;
+    `;
+    [mainBtn, acceptBtn, refineBtn, judgeBtn].forEach(b => {
+      b.style.fontSize = "0.8rem";
+      b.style.padding = "6px 10px";
+      b.style.opacity = "0.92";
+      b.style.width = "auto";
+    });
+    stageHost.append(stage, actions);
+
     if (mireHint) card.append(mireHint);
-    card.append(stage, mireInstruction, status);
+    card.append(stageHost, mireInstruction, status);
     card.append(mireZoom);
 
     // --- État local ---
@@ -568,111 +579,6 @@
     let currentBallIndex = -1;
     let judged = false;
     let analyzing = false;
-
-    // =======================================================================
-    // ZOOM / PAN — état
-    // =======================================================================
-    let tx = 0, ty = 0, scale = 1;
-    const MIN_SCALE = 1, MAX_SCALE = 6;
-    let transformActive = false;
-    card._transformActive = false;
-
-    function applyTransform() {
-      stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
-      console.log(`[zoom] transform → translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) scale(${scale.toFixed(2)})`);
-    }
-
-    function setTransformActive(active) {
-      transformActive = active;
-      card._transformActive = active;
-      if (active) {
-        stage.classList.add("panning");
-        mireController.setLocked(true);
-      } else {
-        stage.classList.remove("panning");
-        if (!candidate || judged) mireController.setLocked(!!candidate);
-        else mireController.setLocked(false);
-      }
-    }
-
-    function resetView() {
-      tx = 0;
-      ty = 0;
-      scale = 1;
-      applyTransform();
-    }
-
-    let keyMode = null;
-    let keyStart = null;
-
-    document.addEventListener("keydown", (e) => {
-      const k = e.key.toLowerCase();
-      console.log(`[zoom] keydown key="${e.key}" (k="${k}") target=${e.target.tagName}`);
-      if (k === "s" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        keyMode = "zoom";
-        keyIndicator.textContent = "🔍 ZOOM — maintenez clic gauche et bougez";
-        keyIndicator.className = "key-indicator";
-        keyIndicator.hidden = false;
-        stage.classList.add("mode-zoom");
-        console.log("[zoom] keyMode = zoom");
-      } else if (k === "g" && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        keyMode = "pan";
-        keyIndicator.textContent = "✋ GLISSER — maintenez clic gauche et bougez";
-        keyIndicator.className = "key-indicator pan";
-        keyIndicator.hidden = false;
-        stage.classList.add("mode-pan");
-        console.log("[zoom] keyMode = pan");
-      }
-    });
-
-    document.addEventListener("keyup", (e) => {
-      const k = e.key.toLowerCase();
-      if (k === "s" || k === "g") {
-        console.log(`[zoom] keyup key="${e.key}" → reset keyMode`);
-        keyMode = null;
-        keyStart = null;
-        stage.classList.remove("zooming", "panning", "mode-zoom", "mode-pan");
-        keyIndicator.hidden = true;
-      }
-    });
-
-    document.addEventListener("mousedown", (e) => {
-      if (e.button !== 0 || !keyMode) return;
-      if (!stage.contains(e.target) && e.target !== stage) {
-        console.log("[zoom] mousedown hors stage, ignoré");
-        return;
-      }
-      console.log(`[zoom] mousedown ${keyMode} → start`);
-      e.preventDefault();
-      e.stopPropagation();
-
-      keyStart = { x: e.clientX, y: e.clientY, tx, ty, scale };
-      if (keyMode === "zoom") stage.classList.add("zooming");
-      else stage.classList.add("panning");
-      setTransformActive(true);
-
-      const move = (ev) => {
-        const dx = ev.clientX - keyStart.x;
-        const dy = ev.clientY - keyStart.y;
-        if (keyMode === "zoom") {
-          const factor = Math.max(0.2, 1 + dx / 300);
-          scale = clamp(keyStart.scale * factor, MIN_SCALE, MAX_SCALE);
-        } else {
-          tx = keyStart.tx + dx;
-          ty = keyStart.ty + dy;
-        }
-        applyTransform();
-      };
-      const up = () => {
-        console.log("[zoom] mouseup → end");
-        document.removeEventListener("mousemove", move);
-        document.removeEventListener("mouseup", up);
-        stage.classList.remove("zooming", "panning");
-        setTransformActive(false);
-      };
-      document.addEventListener("mousemove", move);
-      document.addEventListener("mouseup", up);
-    }, true);
 
     // =======================================================================
     // MIRE
@@ -695,14 +601,11 @@
       }
     }
 
-    const CENTER_X = 0.4953;
-    const CENTER_Y = 0.4914;
-
     const mireController = createVectorMire(mireCanvas, stage, status, {
       slider: mireZoom,
       instruction: mireInstruction,
       onDragStart: () => {
-        if (!analyzing && !judged && !transformActive) {
+        if (!analyzing && !judged) {
           mireController.setValidated(false);
           candidate = null;
           drawBallCandidates(null);
@@ -715,13 +618,10 @@
       mireController.reset();
       mireController.setValidated(false);
       mireController.setLocked(false);
-      resetView();
     }
 
-       photo.onload = () => {
+    photo.onload = () => {
       fitPhotoStage();
-      // Triple rAF + reapply : garantit que le layout du stage est stable
-      // AVANT de centrer, sinon left/top restent à 0.
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
@@ -762,7 +662,6 @@
         syncLayer(photo, mireCanvas);
         mireController.reapply();
         mireController.redraw();
-        applyTransform();
       });
     };
     if ("ResizeObserver" in window) {
@@ -801,19 +700,11 @@
       const mireBase = Math.min(mireCanvas.clientWidth, mireCanvas.clientHeight);
       const smallCircleLayoutPx = mireBase * layout.zoom * 0.45 * 0.38;
 
-      const result = {
+      return {
         x: (localX - photoLocalX) * scaleX,
         y: (localY - photoLocalY) * scaleY,
         r: smallCircleLayoutPx * scaleX
       };
-
-      console.log("[mireImageCenter]", {
-        xPct: layout.xPct, yPct: layout.yPct, zoom: layout.zoom,
-        localX, localY, photoLocalX, photoLocalY,
-        photoW, photoH, scaleX, scaleY, result
-      });
-
-      return result;
     }
 
     // =======================================================================
@@ -833,8 +724,6 @@
           await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
           const candidateMire = mireImageCenter();
-          console.log("candidateMire =", candidateMire);
-
           if (!candidateMire || !Number.isFinite(candidateMire.x) || !Number.isFinite(candidateMire.y)) {
             throw new Error("mire-dimensions");
           }
@@ -872,8 +761,6 @@
             }
 
             const center = { x: candidateMire.x, y: candidateMire.y };
-            console.log("Recherche cochonnet @", center, "r=", candidateMire.r);
-
             found = FilaplombCV.bouleProche(photo, center, {
               expectedR: candidateMire.r,
               minRatio: 0.85,
@@ -881,8 +768,6 @@
               maxOffsetFactor: 0.08,
               minCoverage: Math.max(0.2, cfg.coverage / 100 - 0.1)
             });
-
-            console.log("Recherche cochonnet résultat =", found);
           } catch (cvErr) {
             console.warn("[FilaplombCV] détection du cochonnet échouée :", cvErr);
             found = null;
@@ -947,7 +832,6 @@
       mainBtn.textContent = "Analyse…";
       status.innerHTML = '<span class="sablier">⏳</span> Recherche des boules…';
 
-      // ✅ Laisser le navigateur peindre le sablier avant le 1er calcul
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
       const ready = await FilaplombCV.ready();
@@ -967,6 +851,7 @@
         ballCandidates = await detectNearbyBalls(
           photo,
           candidate,
+          mireSearchRadius,
           Math.hypot(photo.naturalWidth, photo.naturalHeight) * 0.45,
           (i, total) => {
             status.innerHTML = `<span class="sablier">⏳</span> Analyse boule ${i}/${total}…`;
@@ -990,10 +875,35 @@
       }
     }
 
+    function farLimit() {
+      if (!validatedBalls.length) return Infinity;
+      const lastD = Math.max(...validatedBalls.map(b =>
+        Math.hypot(b.x - candidate.x, b.y - candidate.y)));
+      return lastD + mireSearchRadius * 4;
+    }
+
     function showNextCandidate() {
       currentBallIndex += 1;
+      const lim = farLimit();
+      while (currentBallIndex < ballCandidates.length &&
+             ballCandidates[currentBallIndex].distance > lim) {
+        currentBallIndex += 1;
+      }
+      if (currentBallIndex >= ballCandidates.length && candidate && !judged) {
+        const br = mireSearchRadius;
+        let mx = candidate.x + br * 4;
+        if (mx > photo.naturalWidth - br) mx = candidate.x - br * 4;
+        mx = clamp(mx, br, photo.naturalWidth - br);
+        ballCandidates.push({
+          x: mx, y: clamp(candidate.y, br, photo.naturalHeight - br), r: br,
+          distance: Math.hypot(mx - candidate.x, candidate.y - candidate.y),
+          manual: true
+        });
+        currentBallIndex = ballCandidates.length - 1;
+      }
       if (currentBallIndex >= ballCandidates.length) {
         stage.style.cursor = "crosshair";
+        stage.style.touchAction = "";
         acceptBtn.hidden = true;
         refineBtn.hidden = true;
         acceptBtn.disabled = true;
@@ -1011,9 +921,13 @@
       }
 
       const ball = ballCandidates[currentBallIndex];
+      stage.style.touchAction = "none";
       stage.style.cursor = "grab";
       drawBallCandidates(ball);
       status.textContent =
+        (ball.manual
+          ? "Plus de candidate automatique : glissez le disque sur une autre boule, puis « ✓ Boule correcte ». Sinon « ⚖️ Juger ». "
+          : "") +
         `Candidate ${currentBallIndex + 1} / ${ballCandidates.length}. ` +
         `Si le cercle orange n’est pas sur la boule : glissez le disque orange ` +
         `(ou restez appuyé sur « Ajuster » et glissez), puis relâchez. ` +
@@ -1068,10 +982,6 @@
     }
 
     function startAdjust(e, source, el) {
-      if (card._transformActive) {
-        console.log("[zoom] disque : multiTouch actif, drag inhibé");
-        return false;
-      }
       const ball = currentBall();
       if (!ball || adjust || analyzing) return false;
 
@@ -1150,7 +1060,7 @@
         found = FilaplombCV.bouleProche(
           photo,
           { x: ball.x, y: ball.y },
-          ballOptions(candidate.r * cfg.ballRatio)
+          ballOptions(mireSearchRadius)
         );
       } catch (cvErr) {
         console.warn("[FilaplombCV] ajustement échoué :", cvErr);
@@ -1185,28 +1095,82 @@
     refineBtn.addEventListener("pointercancel", e => endAdjust(e, true));
 
     stage.addEventListener("pointermove", (e) => {
-      if (card._transformActive || adjust) {
-        if (!adjust) stage.style.cursor = "";
+      if (adjust) {
+        stage.style.cursor = "";
         return;
       }
       const ball = currentBall();
       if (!ball || analyzing) { stage.style.cursor = "crosshair"; return; }
       const p = pointerToImage(e);
       if (!p) { stage.style.cursor = "crosshair"; return; }
-      const inside = Math.hypot(p.x - ball.x, p.y - ball.y) <= ball.r * 1.15;
-      stage.style.cursor = inside ? "pointer" : "crosshair";
+      stage.style.cursor = "crosshair";
     });
 
     stage.addEventListener("pointerdown", (e) => {
-      if (card._transformActive) {
-        console.log("[zoom] disque : multiTouch actif, drag inhibé");
-        return;
+		function isPointerOnDisc(e, ball) {
+      const r = photo.getBoundingClientRect();
+      if (!r.width || !r.height || !photo.naturalWidth || !photo.naturalHeight) {
+        return false;
+      }
+      const sx = r.width / photo.naturalWidth;
+      const sy = r.height / photo.naturalHeight;
+      const cx = r.left + ball.x * sx;
+      const cy = r.top + ball.y * sy;
+      const rad = Math.max(18, ball.r * ((sx + sy) / 2) + 20);
+      return Math.hypot(e.clientX - cx, e.clientY - cy) <= rad;
+    }
+
+    stage.addEventListener("pointerdown", (e) => {
+      if (adjust && adjust.pointerId !== e.pointerId) {
+        try { adjust.el.releasePointerCapture(adjust.pointerId); } catch (_) {}
+        adjust = null;
+        refineBtn.classList.remove("dragging");
+        stage.classList.remove("adjusting-disc");
+        acceptBtn.disabled = false;
+      }
+      if (adjust || (e.pointerType === "mouse" && e.button !== 0)) return;
+      const ball = currentBall();
+      if (!ball || analyzing) return;
+
+      const pImg = pointerToImage(e);
+      const onDisc = isPointerOnDisc(e, ball);
+      console.log("[grip]", {
+        idx: currentBallIndex,
+        onDisc,
+        click: pImg ? { x: Math.round(pImg.x), y: Math.round(pImg.y) } : null,
+        ball: { x: Math.round(ball.x), y: Math.round(ball.y), r: Math.round(ball.r) },
+        jack: candidate ? { x: Math.round(candidate.x), y: Math.round(candidate.y) } : null,
+        deltaJackClick: (pImg && candidate)
+          ? { dx: Math.round(pImg.x - candidate.x), dy: Math.round(pImg.y - candidate.y) }
+          : null
+      });
+
+      const p = pImg;
+      if (!p) return;
+      e.preventDefault();
+      stage.style.cursor = "grabbing";
+      if (startAdjust(e, "disc", stage)) {
+        ball.x = clamp(p.x, 0, photo.naturalWidth);
+        ball.y = clamp(p.y, 0, photo.naturalHeight);
+        drawBallCandidates(ball);
+      }
+    });
+		
+		
+		
+		
+      if (adjust && adjust.pointerId !== e.pointerId) {
+        try { adjust.el.releasePointerCapture(adjust.pointerId); } catch (_) {}
+        adjust = null;
+        refineBtn.classList.remove("dragging");
+        stage.classList.remove("adjusting-disc");
+        acceptBtn.disabled = false;
       }
       if (adjust || (e.pointerType === "mouse" && e.button !== 0)) return;
       const ball = currentBall();
       if (!ball || analyzing) return;
       const p = pointerToImage(e);
-      if (!p || Math.hypot(p.x - ball.x, p.y - ball.y) > ball.r * 1.15) return;
+      if (!p) return;
       e.preventDefault();
       stage.style.cursor = "grabbing";
       if (startAdjust(e, "disc", stage)) {
@@ -1218,6 +1182,9 @@
     stage.addEventListener("pointermove", moveAdjust);
     stage.addEventListener("pointerup", e => endAdjust(e, false));
     stage.addEventListener("pointercancel", e => endAdjust(e, true));
+    stage.addEventListener("lostpointercapture", e => {
+      if (adjust && adjust.el === stage && e.pointerId === adjust.pointerId) endAdjust(e, false);
+    });
 
     // =======================================================================
     // JUGER
@@ -1355,21 +1322,75 @@
     canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  async function detectNearbyBalls(photo, jack, searchRadius, onProgress) {
-    const expectedR = jack.r * cfg.ballRatio;
+  async function detectNearbyBalls(photo, jack, expectedR, searchRadius, onProgress) {
+    if (!Number.isFinite(expectedR) || expectedR < 2) {
+      console.warn("[boules] rayon de référence de la mire invalide :", expectedR);
+      return [];
+    }
     const opt = ballOptions(expectedR);
     const found = [];
     const step = Math.max(expectedR * 0.85, 20);
 
-    // ✅ Zone de recherche élargie : jusqu'à 8 rayons de boule
-    const maxByBoule = expectedR * 12;      // avant : expectedR * 8
+    const maxByBoule = expectedR * 10;
     const radius = Number.isFinite(searchRadius) && searchRadius > 0
       ? Math.min(searchRadius, maxByBoule)
       : maxByBoule;
 
-    // ✅ Exclusion renforcée autour du cochonnet (rejette les faux positifs collés)
     const minDist = jack.r + expectedR * 2.2;
     const seedMinDist = jack.r + expectedR * 1.8;
+
+    if (typeof FilaplombCV.bouleScan === "function") {
+      let scan = [];
+      try {
+        scan = FilaplombCV.bouleScan(photo, jack, {
+          expectedR,
+          minRatio: opt.minRatio,
+          maxRatio: opt.maxRatio,
+          minCoverage: opt.minCoverage,
+          minDist,
+          maxDist: radius,
+          maxResults: 24
+        }) || [];
+      } catch (err) {
+        console.warn("[bouleScan] exception :", err);
+      }
+
+      const out = [];
+      for (const h of scan) {
+        if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.y) ||
+            !Number.isFinite(h.r) || h.r <= 0) continue;
+
+        let hit = null;
+        try {
+          hit = FilaplombCV.bouleProche(photo, { x: h.x, y: h.y }, opt);
+        } catch (err) {
+          console.warn("[bouleScan] confirmation bouleProche impossible :", err);
+        }
+        if (!hit || !Number.isFinite(hit.x) || !Number.isFinite(hit.y) ||
+            !Number.isFinite(hit.r) || h.r <= 0) continue;
+
+        const stableOffset = Math.hypot(hit.x - h.x, hit.y - h.y);
+        const stableRadius = Math.abs(hit.r - h.r);
+        if (stableOffset > h.r * 0.7 || stableRadius > h.r * 0.2) continue;
+
+        const distance = Math.hypot(hit.x - jack.x, hit.y - jack.y);
+        if (distance < minDist || distance > radius) continue;
+        const ratio = hit.r / expectedR;
+        if (ratio < opt.minRatio || ratio > opt.maxRatio) continue;
+        const qMin = 0.36 + 0.08 * Math.min(1, distance / radius);
+        if (hit.quality != null && hit.quality < qMin) continue;
+
+        if (out.some(b => Math.hypot(b.x - hit.x, b.y - hit.y) <
+            (b.r + hit.r) * 0.6)) continue;
+        out.push({ x: hit.x, y: hit.y, r: hit.r, distance,
+          quality: hit.quality || h.quality || 0 });
+      }
+      console.log(`[diag boules] bouleScan : ${scan.length} brut, ${out.length} confirmés`);
+      if (out.length) {
+        out.sort((a, b) => a.distance - b.distance || b.quality - a.quality);
+        return out.slice(0, 8);
+      }
+    }
 
     const minX = Math.max(0, jack.x - radius);
     const maxX = Math.min(photo.naturalWidth, jack.x + radius);
@@ -1385,15 +1406,13 @@
       }
     }
 
- //   seeds.sort((a, b) => a.d - b.d);  sens inversé cela va mieux.
-   seeds.sort((a, b) => b.d - a.d); //  Loin → proche
-   console.log(`[diag boules] ${seeds.length} seeds (rayon ${radius.toFixed(0)}px, pas ${step.toFixed(0)}px, minDist ${minDist.toFixed(0)}px)`);
+    seeds.sort((a, b) => a.d - b.d);
+    console.log(`[diag boules] ${seeds.length} seeds (rayon ${radius.toFixed(0)}px, pas ${step.toFixed(0)}px, minDist ${minDist.toFixed(0)}px)`);
 
     let hits = 0, noHit = 0;
     const rejected = [];
-    // ✅ 3) Plafond réduit (on a déjà les lointaines en premier)
-    const MAX_CANDIDATES = 10;              // avant : 15
-	
+    const MAX_CANDIDATES = 10;
+
     for (let i = 0; i < seeds.length; i++) {
       if (found.length >= MAX_CANDIDATES) break;
 
@@ -1413,6 +1432,16 @@
       if (!hit) { noHit++; continue; }
       hits++;
 
+      try {
+        const hit2 = FilaplombCV.bouleProche(photo, { x: hit.x, y: hit.y }, opt);
+        if (!hit2 || Math.hypot(hit2.x - hit.x, hit2.y - hit.y) > hit.r * 0.7 ||
+            Math.abs(hit2.r - hit.r) > hit.r * 0.4) {
+          rejected.push("instable au recentrage");
+          continue;
+        }
+        hit = hit2;
+      } catch (_) { continue; }
+
       const distance = Math.hypot(hit.x - jack.x, hit.y - jack.y);
       if (distance > radius) continue;
       if (distance < minDist) {
@@ -1424,10 +1453,12 @@
         rejected.push(`r=${hit.r.toFixed(1)} vs attendu ${expectedR.toFixed(1)}`);
         continue;
       }
-      if (hit.quality != null && hit.quality < 0.42) {
-        rejected.push(`qualité basse ${hit.quality.toFixed(2)}`);
+      const qMin = 0.36 + 0.08 * Math.min(1, distance / radius);
+      if (hit.quality != null && hit.quality < qMin) {
+        rejected.push(`qualité ${hit.quality.toFixed(2)} < ${qMin.toFixed(2)}`);
         continue;
       }
+      if (found.some(b => Math.hypot(b.x - hit.x, b.y - hit.y) < (b.r + hit.r) * 0.6)) continue;
       const duplicate = found.some(b =>
         Math.hypot(b.x - hit.x, b.y - hit.y) < Math.min(b.r, hit.r) * 0.9);
       if (!duplicate) {
@@ -1447,7 +1478,7 @@
     found.sort((a, b) => a.distance - b.distance || (b.quality - a.quality));
     return found.slice(0, 8);
   }
-  
+
   function createVectorMire(canvas, stage, status,
     { onDragStart, onDrop, slider, instruction } = {}) {
     const CENTER_X = 0.4953;
@@ -1589,8 +1620,9 @@
       isDragging: () => dragging,
       getLayout: () => ({ xPct, yPct, zoom, CENTER_X, CENTER_Y }),
       setLocked: (v) => {
-        isLocked = v;
-        canvas.style.cursor = v ? "default" : "grab";
+        isLocked = !!v;
+        canvas.style.pointerEvents = isLocked ? "none" : "auto";
+        canvas.style.cursor = isLocked ? "default" : "grab";
       },
       setValidated: (v) => {
         isValidated = v;
@@ -1598,6 +1630,7 @@
       }
     };
   }
+
   function drawMireLocal(ctx, cx, cy, R, strokeColor) {
     const r = R * 0.38;
     const L = R * 1.35;
