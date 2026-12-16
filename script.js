@@ -143,7 +143,7 @@
   // Photos d’exemple (uniquement celles-ci sont accessibles)
   // ------------------------------------------------------------------
   const PHOTOS_DEFAUT = [
-    "photos/photo1.jpg",
+    "photos/photo1.png",
     "photos/photo2.png",
     "photos/photo3.png",
     "photos/photo4.png",
@@ -156,7 +156,11 @@
     "photos/photo11.png",
     "photos/photo12.png",
     "photos/photo13.png",
-    "photos/photo14.png"
+    "photos/photo14.png",
+    "photos/photo15.png",
+    "photos/photo16.png",
+    "photos/photo17.png",
+    "photos/photo18.png"
   ];
 
   async function urlToFile(url, filename = "photo.jpg") {
