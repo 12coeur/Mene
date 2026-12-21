@@ -7,8 +7,8 @@
   <title>Cochonnet &lt;--&gt; boules Télémétrie par JLH</title>
   <link rel="stylesheet" href="style.css">
     <link rel="manifest" href="manifest.json">
-  <link rel="icon" type="image/png" href="icons/icone.png">
-  <link rel="apple-touch-icon" href="icons/icone.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icone-192x192.png">
+  <link rel="apple-touch-icon" href="icons/icone-192x192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Mene">
@@ -103,7 +103,7 @@
   <script src="filaplomb.js" defer></script>
   <script src="script.js" defer></script>
   <script src="scriptAPN.js" defer></script>
-    <div id="sw-update-banner" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
+     <div id="sw-update-banner" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
        background:#202124;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;
        justify-content:center;font-family:sans-serif;">
     <span id="sw-update-text">Nouvelle version disponible.</span>
@@ -115,29 +115,32 @@
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', async () => {
         try {
+          let waitingSw = null;
           const reg = await navigator.serviceWorker.register('sw.js');
 
-          // 1) Un nouveau SW prend le contrôle : proposer de recharger
+          // Un nouveau SW est installé en attente : afficher le bandeau
           reg.addEventListener('updatefound', () => {
             const sw = reg.installing;
             if (!sw) return;
             sw.addEventListener('statechange', () => {
               if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+                waitingSw = sw;
                 document.getElementById('sw-update-banner').hidden = false;
               }
             });
           });
 
-          // 2) Vérification périodique d'une version plus récente (toutes les 60 min)
+          // Vérification périodique d'une version plus récente (toutes les 60 min)
           setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
 
-          // 3) Boutons du bandeau
-          document.getElementById('sw-update-reload').addEventListener('click', () => {
-            const sw = reg.waiting || reg.installing;
+          // Boutons du bandeau
+          document.getElementById('sw-update-reload').addEventListener('click', async () => {
+            const sw = reg.waiting || waitingSw;
             if (sw) {
               sw.postMessage('SKIP_WAITING');
-              navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+              setTimeout(() => location.reload(), 300);
             } else {
+              await reg.update().catch(() => {});
               location.reload();
             }
           });
@@ -150,6 +153,5 @@
       });
     }
   </script>
-</body>
 </body>
 </html>
