@@ -6,6 +6,12 @@
   <meta name="theme-color" content="#202124">
   <title>Cochonnet &lt;--&gt; boules Télémétrie par JLH</title>
   <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icons/icone.png">
+  <link rel="apple-touch-icon" href="icons/icone.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Mene">
 </head>
 <body>
   <header class="app-header">
@@ -66,7 +72,7 @@
 
   <main class="app-window">
     <div id="gallery" aria-live="polite"></div>
-    <footer class="app-footer">Jean Luc HUMEZ © 12 2026 - Asde Coeur.V 18photos</footer>
+    <footer class="app-footer">Jean Luc HUMEZ © 12 2026 - Asde Coeur.V 19 photos</footer>
   </main>
 
   <div id="apn-overlay" class="apn-overlay" hidden>
@@ -97,5 +103,53 @@
   <script src="filaplomb.js" defer></script>
   <script src="script.js" defer></script>
   <script src="scriptAPN.js" defer></script>
+    <div id="sw-update-banner" hidden style="position:fixed;left:0;right:0;bottom:0;z-index:9999;
+       background:#202124;color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;
+       justify-content:center;font-family:sans-serif;">
+    <span id="sw-update-text">Nouvelle version disponible.</span>
+    <button id="sw-update-reload" type="button">Mettre à jour</button>
+    <button id="sw-update-dismiss" type="button">Plus tard</button>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', async () => {
+        try {
+          const reg = await navigator.serviceWorker.register('sw.js');
+
+          // 1) Un nouveau SW prend le contrôle : proposer de recharger
+          reg.addEventListener('updatefound', () => {
+            const sw = reg.installing;
+            if (!sw) return;
+            sw.addEventListener('statechange', () => {
+              if (sw.state === 'installed' && navigator.serviceWorker.controller) {
+                document.getElementById('sw-update-banner').hidden = false;
+              }
+            });
+          });
+
+          // 2) Vérification périodique d'une version plus récente (toutes les 60 min)
+          setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+
+          // 3) Boutons du bandeau
+          document.getElementById('sw-update-reload').addEventListener('click', () => {
+            const sw = reg.waiting || reg.installing;
+            if (sw) {
+              sw.postMessage('SKIP_WAITING');
+              navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+            } else {
+              location.reload();
+            }
+          });
+          document.getElementById('sw-update-dismiss').addEventListener('click', () => {
+            document.getElementById('sw-update-banner').hidden = true;
+          });
+        } catch (e) {
+          console.warn('Service Worker non enregistré :', e);
+        }
+      });
+    }
+  </script>
+</body>
 </body>
 </html>
