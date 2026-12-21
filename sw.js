@@ -10,7 +10,10 @@ const APP_SHELL = [
   './script.js',
   './scriptAPN.js',
   './manifest.json',
-  './icons/icone.png',
+  './icons/icone-512x512.png',
+  './icons/icone-192x192.png',
+  './icons/icone-152x152.png',
+  './icons/icone-64x64.png',
   './images/logo.png'
 ];
 
@@ -35,11 +38,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/* Stratégie : cache d'abord, réseau en secours (puis mise en cache) */
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // OpenCV est chargé depuis un CDN : réseau d'abord, cache en secours
+
+  // OpenCV et autres ressources externes : réseau d'abord, cache en secours
   if (url.origin !== self.location.origin) {
     event.respondWith(
       caches.open(CACHE_VERSION).then((cache) =>
@@ -53,7 +56,23 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // Fichiers locaux : cache d'abord
+
+  // Navigations (index.html, aide.html) : réseau d'abord, pour servir
+  // immédiatement la nouvelle version ; cache en secours si hors-ligne.
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const copy = response.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Autres fichiers locaux : cache d'abord, réseau en secours (puis mise en cache)
   event.respondWith(
     caches.match(event.request).then((cached) => {
       const networkFetch = fetch(event.request).then((response) => {
@@ -68,4 +87,7 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-/* 
+/* Notification de mise à jour : prévient toutes les pages ouvertes */
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
